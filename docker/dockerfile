@@ -1,0 +1,121 @@
+# Use NVIDIA CUDA base image with Ubuntu 22.04
+FROM nvidia/cuda:12.1.0-cudnn8-devel-ubuntu22.04
+
+# Prevent interactive prompts during package installation
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Set working directory
+WORKDIR /workspace
+
+# Install system dependencies including SSH server
+RUN apt-get update && apt-get install -y \
+    python3.10 \
+    python3-pip \
+    python3-dev \
+    git \
+    wget \
+    curl \
+    vim \
+    nano \
+    htop \
+    tmux \
+    openssh-server \
+    rsync \
+    build-essential \
+    libssl-dev \
+    libffi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create symbolic links for python
+RUN ln -s /usr/bin/python3 /usr/bin/python
+
+# Upgrade pip
+RUN pip3 install --upgrade pip setuptools wheel
+
+# Install PyTorch with CUDA support
+RUN pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+
+# Install common ML/NLP libraries for your research
+RUN pip3 install \
+    transformers \
+    datasets \
+    tokenizers \
+    sentencepiece \
+    accelerate \
+    bitsandbytes \
+    scipy \
+    scikit-learn \
+    pandas \
+    numpy \
+    matplotlib \
+    seaborn \
+    jupyter \
+    jupyterlab \
+    tensorboard \
+    wandb \
+    tqdm \
+    nltk \
+    spacy \
+    fugashi \
+    ipadic \
+    unidic-lite
+
+# Install additional utilities for remote work
+RUN pip3 install \
+    black \
+    flake8 \
+    pytest \
+    ipython \
+    notebook
+
+# Set environment variables for CUDA
+ENV CUDA_HOME=/usr/local/cuda
+ENV PATH=${CUDA_HOME}/bin:${PATH}
+ENV LD_LIBRARY_PATH=${CUDA_HOME}/lib64:${LD_LIBRARY_PATH}
+
+# Configure SSH
+RUN mkdir /var/run/sshd
+RUN echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config
+RUN echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config
+RUN echo 'PubkeyAuthentication yes' >> /etc/ssh/sshd_config
+
+# Create a user for remote access
+ARG USERNAME=santosh
+ARG USER_UID=1000
+ARG USER_GID=$USER_UID
+ARG USER_PASSWORD=change_me_on_first_login
+
+RUN groupadd --gid $USER_GID $USERNAME \
+    && useradd --uid $USER_UID --gid $USER_GID -m -s /bin/bash $USERNAME \
+    && echo "$USERNAME:$USER_PASSWORD" | chpasswd \
+    && apt-get update \
+    && apt-get install -y sudo \
+    && echo $USERNAME ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/$USERNAME \
+    && chmod 0440 /etc/sudoers.d/$USERNAME \
+    && rm -rf /var/lib/apt/lists/*
+
+# Setup SSH directory for the user
+RUN mkdir -p /home/$USERNAME/.ssh \
+    && chmod 700 /home/$USERNAME/.ssh \
+    && chown -R $USERNAME:$USERNAME /home/$USERNAME/.ssh
+
+# Create workspace directory
+RUN mkdir -p /workspace && chown -R $USERNAME:$USERNAME /workspace
+
+# Expose ports
+# 22: SSH
+# 8888: Jupyter Lab
+# 6006: TensorBoard
+EXPOSE 22 8888 6006
+
+# Create startup script
+RUN echo '#!/bin/bash\n\
+service ssh start\n\
+echo "SSH server started"\n\
+echo "Container ready for remote access"\n\
+echo "Username: santosh"\n\
+echo "SSH: ssh -p 2222 santosh@<server-ip>"\n\
+echo "Jupyter: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root"\n\
+tail -f /dev/null' > /start.sh && chmod +x /start.sh
+
+CMD ["/start.sh"]

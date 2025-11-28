@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  nepmedjp-gpu:
+    build: 
+      context: .
+      args:
+        USERNAME: santosh
+        USER_PASSWORD: change_me_on_first_login  # IMPORTANT: Change this!
+    container_name: nepmedjp-server
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - PYTHONUNBUFFERED=1
+    volumes:
+      # Project code (current directory mounted as NEPMEDJP)
+      - ./:/workspace/NEPMEDJP
+      
+      # Data directories (create these on host first)
+      # These store large datasets and should NOT be synced from Mac
+      - nepmedjp-data-raw:/data/raw
+      - nepmedjp-data-processed:/data/processed
+      - nepmedjp-models:/data/models
+      
+      # Outputs directory for results (can download from Mac)
+      - ./outputs:/outputs
+      
+      # Cache directories (persist across container restarts)
+      - pip-cache:/home/santosh/.cache/pip
+      - conda-cache:/home/santosh/.conda
+      - huggingface-cache:/home/santosh/.cache/huggingface
+    
+    working_dir: /workspace/NEPMEDJP
+    
+    ports:
+      # SSH access
+      - "2222:22"
+      # Jupyter Lab
+      - "8888:8888"
+      # TensorBoard
+      - "6006:6006"
+    
+    shm_size: '32gb'  # Increased for larger batch processing
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  pip-cache:
+  conda-cache:
+  huggingface-cache:
+  nepmedjp-data-raw:
+  nepmedjp-data-processed:
+  nepmedjp-models:
